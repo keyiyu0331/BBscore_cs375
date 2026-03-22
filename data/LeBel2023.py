@@ -67,21 +67,37 @@ class LeBel2023StimulusSet(BaseDataset):
     def _parse_textgrid(self, filepath):
         """
         Simple TextGrid parser to extract words from the 'words' tier.
-        Assumes standard Praat short/long text format.
+        Supports: (1) long Praat format with name = "words"/"word" and text = "..." ;
+                  (2) chronological format with "IntervalTier" "word" and lines "2 xmin xmax" then "word".
         """
         with open(filepath, 'r', encoding='utf-8') as f:
             content = f.read()
 
-        # Find the 'words' tier
-        # This is a heuristic parser. A robust one would use a library.
-        # We look for: name = "words" ... intervals [x]: ... text = "the"
+        # --- Format 1: long format (name = "words" or "word", then text = "...") ---
+        for tier_name in ("words", "word"):
+            tier_match = re.search(
+                r'name = "' + tier_name + r'"(.*?)(name = |$)', content, re.DOTALL)
+            if tier_match:
+                tier_content = tier_match.group(1)
+                matches = re.findall(r'text = "(.*?)"', tier_content)
+                filtered_words = [w for w in matches if w.strip()]
+                if filtered_words:
+                    return " ".join(filtered_words)
 
-        words = []
-        # Split by intervals usually works if we find the right tier
-        # But file structure can vary.
-        # Let's try a regex approach for "text =" fields inside the words tier.
+        # --- Format 2: chronological ("Praat chronological TextGrid"; tier 2 = word) ---
+        if '"Praat chronological TextGrid' in content or '"IntervalTier" "word"' in content:
+            words = []
+            lines = content.splitlines()
+            for i, line in enumerate(lines):
+                if re.match(r'^\s*2\s+[\d.]+\s+[\d.]+\s*$', line.strip()):
+                    if i + 1 < len(lines):
+                        m = re.match(r'^\s*"([^"]*)"\s*$', lines[i + 1].strip())
+                        if m and m.group(1).strip():
+                            words.append(m.group(1).strip())
+            if words:
+                return " ".join(words)
 
-        # Locate words tier
+        # Locate words tier (upstream)
         tier_match = re.search(
             r'name = "word"(.*?)(name = |$)', content, re.DOTALL)
         if tier_match:
@@ -93,6 +109,31 @@ class LeBel2023StimulusSet(BaseDataset):
             # Usually we want the transcript.
             filtered_words = [w for w in matches if w.strip()]
             return " ".join(filtered_words)
+
+        # --- Format 3: short (ooTextFile; "IntervalTier" then "word" on separate lines) ---
+        lines = content.splitlines()
+        for i, line in enumerate(lines):
+            if line.strip() == '"IntervalTier"' and i + 1 < len(lines) and lines[i + 1].strip() == '"word"':
+                # After "word": xmin, xmax, n_intervals, then n blocks of (xmin, xmax, "text")
+                start = i + 2
+                if start + 2 >= len(lines):
+                    break
+                try:
+                    n = int(float(lines[start + 2]))
+                except (ValueError, IndexError):
+                    break
+                words = []
+                idx = start + 3
+                for _ in range(n):
+                    if idx + 2 < len(lines):
+                        text_line = lines[idx + 2].strip()
+                        m = re.match(r'^"([^"]*)"\s*$', text_line)
+                        if m and m.group(1).strip():
+                            words.append(m.group(1).strip())
+                        idx += 3
+                if words:
+                    return " ".join(words)
+                break
 
         return ""
 

@@ -28,3 +28,6 @@ NSDStimulusSet/
 
 # Local files
 generate_presentation.py
+
+# Large model outputs / data (do not commit to GitHub)
+*.npz

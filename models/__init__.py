@@ -16,6 +16,7 @@ MODEL_MODULES = [
     "dino",
     "dinov2",
     "dinov2_lstm",
+    "deepseek_r1",
     "fitvid",
     "gpt2",
     "gdt",
